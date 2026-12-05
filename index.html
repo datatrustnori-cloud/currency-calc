@@ -32,14 +32,17 @@ h1 img{width:30px;height:30px;border-radius:8px}
 .n{font-size:27px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
 .n::-webkit-scrollbar{display:none}
 .s{font-size:11.5px;color:var(--sub);min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pad{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(42px,1fr);gap:6px;margin-top:10px}
+.pad{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:minmax(42px,1fr);gap:6px;margin-top:10px}
 .k{border:0;border-bottom:3px solid #1A2232;border-radius:13px;background:linear-gradient(180deg,#36425A,#2A354A);box-shadow:inset 0 1px 0 rgba(255,255,255,.1);color:var(--ink);font:inherit;font-size:22px}
 .k:active{filter:brightness(.9)}
 .k:focus-visible,.ic:focus-visible,.cur:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .k.u{background:linear-gradient(180deg,#F1DB9E,#C9A24E);color:#3B2B08;font-size:19px;font-weight:700;border-bottom-color:#8A6C26}
-.k.u.en{font-size:14px}
+.k.u.en{font-size:12px}
 .k.f{background:linear-gradient(180deg,#56637C,#414D65);font-size:19px}
 .k.w2{grid-column:span 2}
+.k.w3{grid-column:span 3}
+.k.o{background:linear-gradient(180deg,#7FE6F8,#2BB6D0);color:#06222A;font-size:24px;font-weight:700;border-bottom-color:#157A8F}
+.k.o.eq{box-shadow:0 0 12px rgba(61,214,240,.45)}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
 .panel{background:#202A3D;border-top:1px solid var(--line);width:100%;max-width:460px;max-height:82%;border-radius:18px 18px 0 0;display:flex;flex-direction:column;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px)}
 .ph{display:flex;gap:8px;align-items:center;margin-bottom:8px}
@@ -101,14 +104,38 @@ function inText(){
   if(!I.segs.length&&I.mult===1){if(I.num==='')return'0';const[a,b]=I.num.split('.');return Number(a).toLocaleString('en-US')+(b!==undefined?'.'+b:'')}
   return val().toLocaleString('en-US',{maximumFractionDigits:8});
 }
+let E=[];
+const isOp=x=>typeof x==='string';
+const OPS={'+':1,'−':1,'×':1,'÷':1};
+const KM={'+':'+','-':'−','*':'×','/':'÷'};
+const f8=x=>x.toLocaleString('en-US',{maximumFractionDigits:8});
+const numStr=v=>{const t=String(v);return/e/.test(t)?String(+v.toFixed(8)):t};
+const emptyCur=()=>!I.segs.length&&I.num===''&&I.mult===1;
+function toks(){const t=[...E];if(t.length){if(emptyCur())t.pop();else t.push(val())}else t.push(val());return t}
+function evalT(t){
+  const a=[t[0]];
+  for(let i=1;i<t.length;i+=2){const o=t[i],n=t[i+1];
+    if(o==='×')a[a.length-1]*=n;else if(o==='÷')a[a.length-1]/=n;else a.push(o,n)}
+  let r=a[0];for(let i=1;i<a.length;i+=2)r=a[i]==='+'?r+a[i+1]:r-a[i+1];
+  return r;
+}
+const total=()=>{const r=evalT(toks());return isFinite(r)?Math.round(r*1e8)/1e8:null};
+const exprStr=()=>E.map(x=>isOp(x)?' '+x+' ':f8(x)).join('')+(emptyCur()?'':inText());
 function key(k){
-  if(k in UNITS){if(I.num==='')I.num='1';I.mult*=UNITS[k];I.au=true}
-  else if(k==='AC')I={segs:[],num:'',mult:1,au:false};
-  else if(k==='⌫'){if(I.au){I.mult=1;I.au=false}else if(I.num)I.num=I.num.slice(0,-1);else if(I.segs.length)I.num=String(I.segs.pop())}
+  if(k in UNITS){I.eq=false;if(I.num==='')I.num='1';I.mult*=UNITS[k];I.au=true}
+  else if(k==='AC'){I={segs:[],num:'',mult:1,au:false};E=[]}
+  else if(k==='⌫'){I.eq=false;if(I.au){I.mult=1;I.au=false}else if(I.num)I.num=I.num.slice(0,-1);else if(I.segs.length)I.num=String(I.segs.pop());else if(E.length){E.pop();I.num=numStr(E.pop())}}
   else if(k==='⇄'){[S.from,S.to1]=[S.to1,S.from];sv('sel',S)}
+  else if(k in OPS){
+    I.eq=false;
+    if(emptyCur()){if(E.length)E[E.length-1]=k;else E.push(0,k)}
+    else{E.push(val(),k);I={segs:[],num:'',mult:1,au:false}}
+  }
+  else if(k==='='){const v=total();if(v==null||!E.length)return;E=[];I={segs:[],num:numStr(v),mult:1,au:false,eq:true}}
   else{
+    if(I.eq)I={segs:[],num:'',mult:1,au:false};
     if(I.au){I.segs.push(cur());I.num='';I.mult=1;I.au=false}
-    if(k==='.'){if(I.num.includes('.'))return;if(I.num==='')I.num='0';I.num+='.'}
+    if(k==='.'){if(I.num.includes('.'))return;if(I.num===''||I.num==='-')I.num+='0';I.num+='.'}
     else{
       let add=k;
       if(I.num==='0'){if(k==='00')add='';else I.num=''}
@@ -122,13 +149,13 @@ function key(k){
 
 /* 表示 */
 function render(){
-  const v=val();
+  const v=total();
   ['from','to1','to2'].forEach((t,i)=>{
     const c=S[t];
     document.querySelector(`.cur[data-t="${t}"]`).innerHTML=`<b>${c}</b><small>${name(c)}</small>`;
-    if(i===0){$('#n0').textContent=inText();$('#s0').textContent=jp(v)}
+    if(i===0){if(E.length){$('#n0').textContent=v==null?'—':f8(v);$('#s0').textContent=exprStr()}else{$('#n0').textContent=inText();$('#s0').textContent=v==null?'':jp(v)}}
     else{
-      $('#n'+i).textContent=fmt(conv(v,S.from,c));
+      $('#n'+i).textContent=fmt(v==null?null:conv(v,S.from,c));
       const r=conv(1,S.from,c);
       $('#s'+i).textContent=r==null?'レート未取得':`1 ${S.from} = ${fmt(r)} ${c}`;
     }
@@ -184,7 +211,7 @@ $('#bRef').onclick=refresh;
 document.querySelectorAll('.cur').forEach(b=>b.onclick=()=>openPicker(b.dataset.t));
 
 /* キーパッド */
-const L=[['百','u'],['千','u'],['万','u'],['億','u'],['兆','u'],['million','u en'],['billion','u en'],['AC','f'],['7'],['8'],['9'],['⌫','f'],['4'],['5'],['6'],['⇄','f'],['1'],['2'],['3'],['00'],['0','w2'],['.','w2']];
+const L=[['百','u'],['千','u'],['万','u'],['億','u'],['÷','o'],['兆','u'],['million','u en'],['billion','u en'],['⌫','f'],['×','o'],['7'],['8'],['9'],['AC','f'],['−','o'],['4'],['5'],['6'],['⇄','f'],['+','o'],['1'],['2'],['3'],['.'],['=','o eq'],['0','w3'],['00','w2']];
 $('#pad').innerHTML=L.map(([k,c])=>`<button class="k ${c||''}" data-k="${k}">${k}</button>`).join('');
 $('#pad').addEventListener('click',e=>{const k=e.target.dataset.k;if(k)key(k)});
 document.addEventListener('keydown',e=>{
@@ -192,6 +219,8 @@ document.addEventListener('keydown',e=>{
   if(/^[0-9.]$/.test(e.key))key(e.key);
   else if(e.key==='Backspace')key('⌫');
   else if(e.key==='Escape'||e.key==='Delete')key('AC');
+  else if(KM[e.key]){e.preventDefault();key(KM[e.key])}
+  else if(e.key==='='||e.key==='Enter')key('=');
 });
 
 render();refresh();
