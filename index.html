@@ -105,6 +105,7 @@ function inText(){
   return val().toLocaleString('en-US',{maximumFractionDigits:8});
 }
 let E=[];
+let ANS=null;
 const isOp=x=>typeof x==='string';
 const OPS={'+':1,'−':1,'×':1,'÷':1};
 const KM={'+':'+','-':'−','*':'×','/':'÷'};
@@ -131,7 +132,15 @@ function key(k){
     if(emptyCur()){if(E.length)E[E.length-1]=k;else E.push(0,k)}
     else{E.push(val(),k);I={segs:[],num:'',mult:1,au:false}}
   }
-  else if(k==='='){const v=total();if(v==null||!E.length)return;E=[];I={segs:[],num:numStr(v),mult:1,au:false,eq:true}}
+  else if(k==='='){
+    if(!E.length){ANS=val()}
+    else{const v=total();if(v==null)return;ANS=v;E=[];I={segs:[],num:numStr(v),mult:1,au:false,eq:true}}
+  }
+  else if(k==='Ans'){
+    if(E.length&&!emptyCur()){key('=');return}
+    if(ANS==null)return;
+    I={segs:[],num:numStr(ANS),mult:1,au:false,eq:!E.length};
+  }
   else{
     if(I.eq)I={segs:[],num:'',mult:1,au:false};
     if(I.au){I.segs.push(cur());I.num='';I.mult=1;I.au=false}
@@ -149,15 +158,15 @@ function key(k){
 
 /* 表示 */
 function render(){
-  const v=total();
+  const pend=E.length>0,v=pend?null:val();
   ['from','to1','to2'].forEach((t,i)=>{
     const c=S[t];
     document.querySelector(`.cur[data-t="${t}"]`).innerHTML=`<b>${c}</b><small>${name(c)}</small>`;
-    if(i===0){if(E.length){$('#n0').textContent=v==null?'—':f8(v);$('#s0').textContent=exprStr()}else{$('#n0').textContent=inText();$('#s0').textContent=v==null?'':jp(v)}}
+    if(i===0){if(pend){$('#n0').textContent=emptyCur()?f8(E[E.length-2]):inText();$('#s0').textContent=exprStr()}else{$('#n0').textContent=inText();$('#s0').textContent=v==null?'':jp(v)}}
     else{
       $('#n'+i).textContent=fmt(v==null?null:conv(v,S.from,c));
       const r=conv(1,S.from,c);
-      $('#s'+i).textContent=r==null?'レート未取得':`1 ${S.from} = ${fmt(r)} ${c}`;
+      $('#s'+i).textContent=pend?'＝ か Ans で答えを出します':r==null?'レート未取得':`1 ${S.from} = ${fmt(r)} ${c}`;
     }
   });
   const st=R.ts?'更新 '+new Date(R.ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'レート未取得';
@@ -211,7 +220,7 @@ $('#bRef').onclick=refresh;
 document.querySelectorAll('.cur').forEach(b=>b.onclick=()=>openPicker(b.dataset.t));
 
 /* キーパッド */
-const L=[['百','u'],['千','u'],['万','u'],['億','u'],['÷','o'],['兆','u'],['million','u en'],['billion','u en'],['⌫','f'],['×','o'],['7'],['8'],['9'],['AC','f'],['−','o'],['4'],['5'],['6'],['⇄','f'],['+','o'],['1'],['2'],['3'],['.'],['=','o eq'],['0','w3'],['00','w2']];
+const L=[['百','u'],['千','u'],['万','u'],['億','u'],['÷','o'],['兆','u'],['million','u en'],['billion','u en'],['⌫','f'],['×','o'],['7'],['8'],['9'],['AC','f'],['−','o'],['4'],['5'],['6'],['⇄','f'],['+','o'],['1'],['2'],['3'],['.'],['Ans','f'],['0','w2'],['00'],['=','o eq w2']];
 $('#pad').innerHTML=L.map(([k,c])=>`<button class="k ${c||''}" data-k="${k}">${k}</button>`).join('');
 $('#pad').addEventListener('click',e=>{const k=e.target.dataset.k;if(k)key(k)});
 document.addEventListener('keydown',e=>{
