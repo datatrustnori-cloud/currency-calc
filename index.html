@@ -170,14 +170,16 @@ function render(){
     }
   });
   const st=R.ts?'更新 '+new Date(R.ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'レート未取得';
-  if(!$('#stat').dataset.busy)$('#stat').textContent=st;
+  if(!$('#stat').dataset.busy)$('#stat').textContent=(navigator.onLine?'':'オフライン / ')+st;
 }
+const ft=u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
 async function refresh(){
+  if(!navigator.onLine){render();return}
   const el=$('#stat');el.dataset.busy=1;el.textContent='更新中…';let ok=0;
-  try{const j=await(await fetch('https://open.er-api.com/v6/latest/USD')).json();if(j.rates){R.fiat=j.rates;ok++}}catch(e){}
+  try{const j=await(await ft('https://open.er-api.com/v6/latest/USD')).json();if(j.rates){R.fiat=j.rates;ok++}}catch(e){}
   try{
     const ids=Object.values(CRYPTO).map(v=>v[0]).join(',');
-    const j=await(await fetch('https://api.coingecko.com/api/v3/simple/price?ids='+ids+'&vs_currencies=usd')).json();
+    const j=await(await ft('https://api.coingecko.com/api/v3/simple/price?ids='+ids+'&vs_currencies=usd')).json();
     const c={};for(const k in CRYPTO){const p=j[CRYPTO[k][0]];if(p&&p.usd)c[k]=p.usd}
     if(Object.keys(c).length){R.crypto=c;ok++}
   }catch(e){}
@@ -232,6 +234,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='='||e.key==='Enter')key('=');
 });
 
+addEventListener('online',refresh);addEventListener('offline',render);
 render();refresh();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
